@@ -17,6 +17,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
+main a{color:var(--gold);font-weight:600}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .top{background:#14233C;color:#F3EEE3;padding:18px max(4vw,16px) 0}
 .top h1{font:400 clamp(28px,4vw,40px)/1.05 "Instrument Serif",serif;margin:0 0 4px}
@@ -87,7 +88,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bar .tr i{display:block;height:100%;background:var(--c);border-radius:6px}
 .bar .v{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
 ol.sea{margin:0;padding:0;list-style:none;display:grid;gap:10px}
-ol.sea li{display:grid;grid-template-columns:78px 1fr;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+ol.sea li{display:grid;grid-template-columns:104px 1fr;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 ol.sea .m{font-weight:700;color:var(--gold);white-space:nowrap}
 .kin{max-width:90px;min-height:38px;padding:4px 8px;text-align:right}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.bar{grid-template-columns:1fr 80px}.bar .tr{grid-column:1/-1;order:3}}
@@ -164,11 +165,12 @@ const KPI=[
 {k:'xgp',n:'xG pour',p:'OFF-P8',d:1,dec:2},{k:'xgc',n:'xG contre',p:'DEF-P6',d:-1,dec:2},
 {k:'tirs',n:'Tirs',p:'',d:1},{k:'tirsc',n:'Tirs concédés',p:'DEF-P6',d:-1},
 {k:'gro',n:'Grosses occasions (xG ≥ 0,30)',p:'OFF-P8',d:1},{k:'poss',n:'Possession',u:' %',p:'',d:1},
-{k:'ppda',n:'PPDA',p:'DEF-P1',d:-1,dec:1},{k:'haut',n:'Hauteur de récupération',u:' m',p:'DEF-P1',d:1},
+{k:'ppda',n:'PPDA',p:'DEF-P1',d:-1,dec:1},{k:'haut',n:'Hauteur de récupération',u:' m',p:'DEF-P1',d:1,dec:1},
 {k:'cp5',n:'Pertes récupérées en 5 s',u:' %',p:'TOD-P1',d:1},{k:'cp8',n:'Pertes récupérées en 8 s',u:' %',p:'TOD-P1',d:1},
 {k:'sec',n:'2es ballons gagnés',u:' %',p:'TOD-P2',d:1},
 {k:'cpap',n:'Buts sur CPA pour',p:'CPA-O',d:1},{k:'cpac',n:'Buts sur CPA contre',p:'CPA-D',d:-1}];
-const OBJ0={ppda:12,haut:40,cp8:50,sec:50};
+const OBJ0={haut:40,cp8:50,sec:50};
+const DASH='https://claude.ai/artifact/4SnKTQtkZhsrPAWkExtAjt';
 
 const S={view:'matchs',matchs:[],cur:null,ev:[],obj:{...OBJ0},sheet:null,newM:false,editM:false,objEdit:false,mode:'',loaded:false};
 let db=null,unE=null,unM=null,unC=null;
@@ -237,7 +239,7 @@ function vMatchs(){
  const tot={};for(const k in MOM)tot[k]=[0,0];S.matchs.forEach(m=>{for(const k in MOM){const x=m.res?.r?.[k];if(x){tot[k][0]+=x[0];tot[k][1]+=x[1]}}});
  return `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Matchs de la saison</h2>${S.newM||S.editM?'':'<button class="btn pri" data-a="newm">Nouveau match</button>'}</div>
  ${f}
- ${S.matchs.length?`<p class="mute sm">Pourcentage d'actions codées où le principe est respecté, par moment du jeu.</p><div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th>Date</th><th>Match</th><th class="n">Score</th>${Object.values(MOM).map(n=>`<th class="n">${n}</th>`).join('')}<th class="n">Actions</th><th></th></tr></thead><tbody>${rows}
+ ${S.matchs.length?`<p class="mute sm">Les matchs de championnat et leurs indicateurs viennent du <a href="${DASH}">dashboard de saison</a>. Pourcentage d'actions codées où le principe est respecté, par moment du jeu.</p><div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th>Date</th><th>Match</th><th class="n">Score</th>${Object.values(MOM).map(n=>`<th class="n">${n}</th>`).join('')}<th class="n">Actions</th><th></th></tr></thead><tbody>${rows}
  <tr><td></td><td><b>Saison</b></td><td></td>${Object.keys(MOM).map(k=>{const p=pc(...tot[k]);return `<td class="n"><b>${p==null?'·':p+' %'}</b></td>`}).join('')}<td></td><td></td></tr></tbody></table></div>`
  :(S.newM?'':`<div class="card" style="margin-top:16px"><h3>Comment ça marche</h3><ol><li>Crée le match : adversaire, profil, 2 principes à creuser cette semaine.</li><li>Code en direct ou devant la vidéo Veo : un bouton par action, puis principe respecté ou non.</li><li>Ouvre le bilan : respect du projet de jeu, indicateurs, trame de la séance vidéo de 20 min.</li></ol></div>`)}`}
 function formM(m){m=m||{date:today(),lieu:'Dom',profil:'court',focus:[]};const o=PR.map(p=>`<option value="${p.c}">${p.c} · ${esc(p.t)}</option>`).join('');
@@ -246,7 +248,7 @@ function formM(m){m=m||{date:today(),lieu:'Dom',profil:'court',focus:[]};const o
  <label class="f">Date<input type="date" name="date" value="${esc(m.date)}" required></label>
  <label class="f">Adversaire<input name="adv" value="${esc(m.adv||'')}" required placeholder="Nom du club"></label>
  <label class="f">Lieu<select name="lieu"><option value="Dom">Domicile</option><option value="Ext" ${m.lieu==='Ext'?'selected':''}>Extérieur</option></select></label>
- <label class="f">Profil de l'adversaire<select name="profil">${Object.entries(PROF).map(([k,p])=>`<option value="${k}" ${m.profil===k?'selected':''}>${esc(p.n)}</option>`).join('')}</select></label>
+ <label class="f">Profil de l'adversaire<select name="profil"><option value="">À renseigner</option>${Object.entries(PROF).map(([k,p])=>`<option value="${k}" ${m.profil===k?'selected':''}>${esc(p.n)}</option>`).join('')}</select></label>
  <label class="f">Buts ESGDR<input type="number" min="0" name="bp" value="${esc(m.bp??'')}"></label>
  <label class="f">Buts adversaire<input type="number" min="0" name="bc" value="${esc(m.bc??'')}"></label>
  <label class="f">Principe à creuser 1<select name="f1"><option value="">Aucun</option>${sel(m.focus?.[0]||'')}</select></label>
@@ -285,7 +287,7 @@ function sheet(){
  ${e.id?`<button type="button" class="btn dan" data-a="dele" style="margin-top:12px">Supprimer l'action</button>`:''}</form></div>`}
 
 function vBilan(){
- if(!S.cur)return noCur();const m=S.cur,ev=S.ev,ms=momStats(ev),rk=ranked(ev),pf=PROF[m.profil];
+ if(!S.cur)return noCur();const m=S.cur,ev=S.ev,ms=momStats(ev),rk=ranked(ev),pf=PROF[m.profil]||null;
  const focus=(m.focus||[]).filter(Boolean);
  const bars=Object.keys(MOM).map(k=>{const [ok,n]=ms[k];const p=pc(ok,n);return `<div class="bar" style="--c:var(--${k})"><b>${MOM[k]}</b><div class="tr"><i style="width:${p||0}%"></i></div><span class="v">${p==null?'non codé':p+' % · '+ok+'/'+n}</span></div>`}).join('');
  const st=prStats(ev);
@@ -300,7 +302,7 @@ function vBilan(){
  const sl=(e)=>e?esc(clip(e)):'<span class="mute">à choisir : aucune action codée ne correspond</span>';
  const tp=se.target?PRI[se.target]:null;
  return `<div class="card" style="margin-top:8px"><div class="score"><span class="s">${esc(scoreTxt(m)||'· - ·')}</span><div><h2 style="margin:0">${esc(title(m))}</h2><div class="mute sm">${esc(m.date)} · ${m.lieu==='Ext'?'Extérieur':'Domicile'} · ${ev.length} actions codées</div></div><button class="btn" data-a="editm" style="margin-left:auto">Modifier le match</button></div>
- <div class="note" style="margin-top:12px"><b>Plan prévu contre un adversaire « ${esc(pf.n)} » :</b> ${esc(pf.bloc)} ; priorité offensive : ${esc(pf.prio)}. Principes clés de ce plan : ${pf.cle.map(c=>{const x=st[c];return `<b>${c}</b> ${x?pc(x.ok,x.n)+' %':'non codé'}`}).join(', ')}.</div></div>
+ ${pf?`<div class="note" style="margin-top:12px"><b>Plan prévu contre un adversaire « ${esc(pf.n)} » :</b> ${esc(pf.bloc)} ; priorité offensive : ${esc(pf.prio)}. Principes clés de ce plan : ${pf.cle.map(c=>{const x=st[c];return `<b>${c}</b> ${x?pc(x.ok,x.n)+' %':'non codé'}`}).join(', ')}.</div>`:'<div class="note" style="margin-top:12px">Profil de l\'adversaire non renseigné : ajoute-le dans « Modifier le match » pour comparer au plan de jeu prévu.</div>'}</div>
  <h2>Respect du projet de jeu</h2><div class="card bars">${bars}</div>
  <div class="grid" style="margin-top:16px">
  <div class="card"><h3>Principes à creuser cette semaine</h3><ul>${fl||'<li class="mute">Aucun choisi. Ajoute-les dans « Modifier le match ».</li>'}</ul></div>
@@ -308,7 +310,7 @@ function vBilan(){
  <div class="card"><h3 style="color:var(--ko)">Ce qui a coincé</h3><ul>${li(weak)}</ul></div></div>
  ${table?`<h2>Détail par principe</h2><div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th>Code</th><th>Principe</th><th class="n">Actions</th><th class="n">Respecté</th><th class="n">Non respecté</th><th class="n">Taux</th></tr></thead><tbody>${table}</tbody></table></div>`:''}
  <div class="row" style="justify-content:space-between;margin-top:28px"><h2 style="margin:0">Indicateurs</h2><button class="btn" data-a="objedit">${S.objEdit?'Terminer les objectifs':'Modifier les objectifs'}</button></div>
- <p class="sm mute">Saisis les chiffres du rapport Veo ou du dashboard de saison. Comparaison à l'objectif du staff, sinon à la moyenne des autres matchs. En R1, la tendance d'un match à l'autre compte plus que la valeur.</p>
+ <p class="sm mute">${m.src==='dashboard'?`Chiffres repris du <a href="${DASH}">dashboard de saison</a> (${esc(m.fiab||'Rapport Veo')}). `:`Saisis les chiffres du rapport Veo ou du <a href="${DASH}">dashboard de saison</a>. `}Comparaison à l'objectif du staff, sinon à la moyenne des autres matchs. En R1, la tendance d'un match à l'autre compte plus que la valeur.</p>
  <div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th>Indicateur</th><th>Principe</th><th class="n">Ce match</th><th class="n">Objectif</th><th class="n">Moyenne saison</th><th>Repère</th></tr></thead><tbody>${kp}</tbody></table></div>
  <div class="row" style="justify-content:space-between;margin-top:28px"><h2 style="margin:0">Séance vidéo de 20 minutes</h2><button class="btn pri" data-a="copy">Copier le retour</button></div>
  <p class="sm mute">Clips proposés à partir du codage. Retrouve-les dans Veo au temps indiqué. Montage : 8 à 20 s, départ 3 à 5 s avant, arrêt sur image au moment de la décision.</p>
