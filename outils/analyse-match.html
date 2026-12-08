@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analyse match ESGDR</title>
+<meta name="claude:search" content="Outil d'analyse de match de football relié au projet de jeu d'une équipe. On code les actions d'un match (construction, pertes, récupérations, pressing, coups de pied arrêtés) en les rattachant à un principe de jeu codé et en notant s'il est respecté, puis on obtient un bilan par moment du jeu, des indicateurs comparés aux objectifs et une trame de séance vidéo de 20 minutes. Interface bleu nuit et or, proche d'une fenêtre de codage type Nacsport ou Sportscode.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bureau de l'analyste, précis et calme, vocabulaire du staff.
+   IDEA: la fenêtre de codage (Nacsport, Sportscode) : une couleur par moment du jeu, gros boutons.
+   PICTURE: l'outil lui-même : chrono + boutons de codage, puis le bilan en barres par moment.
+   COLOUR and TYPE: charte ESGDR, bleu nuit #14233C, papier #F6F2EA, or #B8892E ; Instrument Serif + Instrument Sans.
+   LAYOUT: bandeau nuit pleine largeur, onglets Matchs / Codage / Bilan, une colonne sur téléphone. */
+:root{color-scheme:light dark;--bg:light-dark(#F6F2EA,#0E1828);--card:light-dark(#FFFFFF,#16233A);--ink:light-dark(#14233C,#ECE6D8);--mute:light-dark(#5B6577,#9BA6BA);--line:light-dark(#E3DBCB,#2A3A56);--gold:light-dark(#9C7322,#D4A54A);--soft:light-dark(#EFE8DA,#1C2B45);
+--OFF:light-dark(#2F6FD6,#7CA5EE);--TOD:light-dark(#C8453C,#E8817A);--DEF:light-dark(#46557A,#AEBCDA);--TDO:light-dark(#2B8A5A,#66C795);--CPA:light-dark(#A87B22,#DCB05A);--ok:light-dark(#2B8A5A,#66C795);--ko:light-dark(#C8453C,#E8817A)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.top{background:#14233C;color:#F3EEE3;padding:18px max(4vw,16px) 0}
+.top h1{font:400 clamp(28px,4vw,40px)/1.05 "Instrument Serif",serif;margin:0 0 4px}
+.top p{margin:0;color:#C9C2B3;font-size:15px}
+.tabs{display:flex;gap:4px;margin-top:16px;overflow-x:auto}
+.tabs a{flex:none;padding:12px 18px;border-radius:10px 10px 0 0;color:#C9C2B3;text-decoration:none;font-weight:600}
+.tabs a[aria-current]{background:var(--bg);color:var(--ink)}
+.tabs a.off{opacity:.4;pointer-events:none}
+main{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 64px}
+h2{font:400 30px/1.1 "Instrument Serif",serif;margin:28px 0 10px}
+h3{font-size:17px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.mute{color:var(--mute)}.sm{font-size:14px}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.btn.pri{background:#14233C;color:#F3EEE3;border-color:#14233C}
+:root[data-theme=dark] .btn.pri{background:var(--gold);color:#14233C;border-color:var(--gold)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.pri{background:var(--gold);color:#14233C;border-color:var(--gold)}}
+.btn.dan{color:var(--ko)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+input,select{min-height:44px;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);width:100%}
+.form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.pct{display:inline-block;min-width:48px;padding:2px 8px;border-radius:8px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
+.note{background:var(--soft);border-radius:10px;padding:10px 14px;font-size:14px}
+/* codage */
+.clock{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#14233C;color:#F3EEE3;border-radius:16px;padding:14px 16px}
+.clock .t{font:600 clamp(40px,8vw,64px)/1 "Instrument Sans";font-variant-numeric:tabular-nums;margin-right:auto}
+.clock .btn{background:#22355A;color:#F3EEE3;border-color:#34507F}
+.clock .btn[aria-pressed=true]{background:#B8892E;color:#14233C;border-color:#B8892E}
+.cats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));margin-top:16px}
+.mom{border-radius:14px;padding:12px;background:var(--card);border:1px solid var(--line);border-top:6px solid var(--c)}
+.mom h3{color:var(--c);font-size:15px}
+.cat{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:56px;margin-top:8px;padding:10px 14px;border-radius:10px;border:0;background:var(--c);color:#fff;font-weight:600;font-size:16px;text-align:left}
+:root[data-theme=dark] .cat{color:#0E1828}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .cat{color:#0E1828}}
+.cat b{background:rgba(255,255,255,.25);border-radius:20px;padding:0 9px;font-size:14px}
+.log td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}
+.v1{color:var(--ok);font-weight:700}.v0{color:var(--ko);font-weight:700}
+.log tr{cursor:pointer}
+/* feuille */
+.ov{position:fixed;inset:0;background:rgba(10,18,32,.55);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.sheet{background:var(--card);width:min(640px,100%);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px;border-top:8px solid var(--c)}
+@media(min-width:700px){.ov{align-items:center}.sheet{border-radius:18px}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.chip{min-height:40px;padding:6px 12px;border-radius:20px;border:1px solid var(--line);background:var(--bg);font-size:15px}
+.chip[aria-pressed=true]{background:#14233C;color:#F3EEE3;border-color:#14233C}
+:root[data-theme=dark] .chip[aria-pressed=true]{background:var(--gold);color:#14233C}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .chip[aria-pressed=true]{background:var(--gold);color:#14233C}}
+.zone{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-width:300px;background:light-dark(#2E7D4F,#1E5537);padding:6px;border-radius:8px;margin:6px 0 14px}
+.zone button{min-height:40px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;border-radius:4px;font-size:13px}
+.zone button[aria-pressed=true]{background:#F3EEE3;color:#14233C}
+.verd{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;position:sticky;bottom:-18px;background:var(--card);padding:10px 0 18px}
+.verd button{min-height:60px;border-radius:12px;border:0;font-weight:700;font-size:18px;color:#fff}
+.verd .y{background:#2B8A5A}.verd .n{background:#C8453C}
+/* bilan */
+.score{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.score .s{font:600 clamp(40px,7vw,60px)/1 "Instrument Sans";font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:12px}
+.bar{display:grid;grid-template-columns:minmax(120px,190px) 1fr 92px;gap:10px;align-items:center}
+.bar .tr{height:22px;border-radius:6px;background:var(--soft);overflow:hidden}
+.bar .tr i{display:block;height:100%;background:var(--c);border-radius:6px}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+ol.sea{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+ol.sea li{display:grid;grid-template-columns:78px 1fr;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+ol.sea .m{font-weight:700;color:var(--gold);white-space:nowrap}
+.kin{max-width:90px;min-height:38px;padding:4px 8px;text-align:right}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.bar{grid-template-columns:1fr 80px}.bar .tr{grid-column:1/-1;order:3}}
+@media(prefers-reduced-motion:no-preference){.bar .tr i{transition:width .5s ease}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header class="top">
+  <h1>Analyse de match ESGDR</h1>
+  <p id="sub">Coder le match, le comparer au projet de jeu, préparer le retour vidéo.</p>
+  <nav class="tabs" id="tabs"><a href="#matchs">Matchs</a><a href="#codage">Codage</a><a href="#bilan">Bilan et retour</a></nav>
+</header>
+<main id="main"><p class="mute">Chargement…</p></main>
+<div id="sheet"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmt=s=>{s=Math.max(0,Math.round(s||0));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const pc=(a,n)=>n?Math.round(100*a/n):null;
+const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+const MOM={OFF:'Attaque placée',TOD:'Transition défensive',DEF:'Défense placée',TDO:'Transition offensive',CPA:'Coups de pied arrêtés'};
+const PR=[
+['OFF-P1','OFF','Forme 3+1 en construction','3 relanceurs écartés à la largeur de la surface, regista décalé, GB 4e relanceur'],
+['OFF-P2','OFF','Largeur maximale','Un joueur pied sur la ligne de chaque côté, écartement avant de recevoir'],
+['OFF-P3','OFF','Demi-espaces occupés','Réception entre lignes orientée vers le but, appel dans le dos du latéral'],
+['OFF-P4','OFF','Relayeurs libres','Soutien sous la 1re ligne de pression, 3e homme, arrivée en 2e rideau'],
+['OFF-P5','OFF','Rotations et permutations','Le joueur qui quitte une zone est remplacé, jamais deux sur la même ligne'],
+['OFF-P6','OFF','Zone de référence','Couloir piston ou axial laissé libre, sa prise déclenche la rotation'],
+['OFF-P7','OFF','Verticalité','Jouer vers l\'avant dès que la ligne est ouverte, appels dans le dos'],
+['OFF-P8','OFF','Finition','Centres en retrait, 1er et 2e poteau, point de penalty, tir dès l\'angle ouvert'],
+['TOD-P1','TOD','Contre-pressing immédiat','Le plus proche agresse, les 2 suivants ferment les passes courtes, 5 à 7 s'],
+['TOD-P2','TOD','Fermer les circuits','Couper la passe vers l\'avant, forcer la passe arrière ou le jeu long'],
+['TOD-P3','TOD','Équilibre préventif','3+1 derrière le ballon, marquage préventif des attaquants'],
+['TOD-P4','TOD','Repli si échec','Faute tactique hors zone dangereuse, repli en bloc médian compact, axe fermé'],
+['DEF-P1','DEF','Défendre en avançant','1re ligne déclenche, bloc qui monte d\'un tenant, déclencheurs identifiés'],
+['DEF-P2','DEF','Orienter pour piéger','Course courbée fermant l\'intérieur, couloir comme piège, prise à deux'],
+['DEF-P3','DEF','Compacité','Lignes < 12 m en bloc bas, ≤ 30 m 1re à dernière ligne, coulissement'],
+['DEF-P4','DEF','Marquage préventif','Relais pris en amont côté intérieur, interception ou cadrage au contrôle'],
+['DEF-P5','DEF','Gestion de la profondeur','Recul-frein sur porteur non cadré, ligne qui monte sur passe arrière'],
+['DEF-P6','DEF','Défense de surface','Cadrage du centreur, 1er et 2e poteau, attaquer le ballon'],
+['DEF-P7','DEF','Adaptabilité','Hauteur de bloc choisie selon adversaire, score, temps restant'],
+['TDO-P1','TDO','Zone haute : verticalité immédiate','1re passe vers l\'avant, 2 joueurs attaquent la profondeur, finir en moins de 10 s'],
+['TDO-P2','TDO','Zone médiane : choisir','Verticalité si espace ouvert, sinon sortir de la densité et sécuriser'],
+['TDO-P3','TDO','Zone basse : trouver l\'homme libre','Sortir de la pression en 2 passes, joueur libre côté opposé'],
+['TDO-P4','TDO','Appuis immédiats','1 soutien court, 1 appel en profondeur, 1 joueur large'],
+['CPA-O','CPA','CPA offensifs','Routines numérotées, 3 attaquants de zone + 1 bloqueur, 2e ballon et équilibre'],
+['CPA-D','CPA','CPA défensifs','Zone mixte (6 en zone, 3 en individuel), 1 joueur au 2e ballon, sortie collective']
+].map(([c,m,t,d])=>({c,m,t,d}));
+const PRI=Object.fromEntries(PR.map(p=>[p.c,p]));
+const CATS=[
+{k:'constr',n:'Construction',m:'OFF',p:['OFF-P1','OFF-P5','OFF-P6','OFF-P2']},
+{k:'prog',n:'Progression',m:'OFF',p:['OFF-P3','OFF-P4','OFF-P7','OFF-P5']},
+{k:'der',n:'Entrée dernier tiers',m:'OFF',p:['OFF-P8','OFF-P3','OFF-P2','OFF-P7']},
+{k:'tir',n:'Tir',m:'OFF',p:['OFF-P8','TDO-P1','CPA-O']},
+{k:'perte',n:'Perte',m:'TOD',p:['TOD-P1','TOD-P2','TOD-P3','TOD-P4']},
+{k:'press',n:'Pressing haut',m:'DEF',p:['DEF-P1','DEF-P2','DEF-P4']},
+{k:'bloc',n:'Bloc défensif',m:'DEF',p:['DEF-P3','DEF-P5','DEF-P6','DEF-P7']},
+{k:'tirc',n:'Tir concédé',m:'DEF',p:['DEF-P6','DEF-P3','TOD-P4','CPA-D']},
+{k:'recup',n:'Récupération',m:'TDO',p:['TDO-P1','TDO-P2','TDO-P3','TDO-P4']},
+{k:'cpao',n:'CPA offensif',m:'CPA',p:['CPA-O']},
+{k:'cpad',n:'CPA défensif',m:'CPA',p:['CPA-D']}];
+const CATK=Object.fromEntries(CATS.map(c=>[c.k,c]));
+const ISS=['But','Tir','Faute obtenue','Récupération','Perte','Sortie'];
+const NOTES=['Bon exemple','À corriger','Pour séance'];
+const PROF={
+court:{n:'Relance courte, joueuse',bloc:'Bloc haut, marquage préventif',prio:'Contre-attaque rapide',cle:['DEF-P1','DEF-P4','TDO-P1']},
+direct:{n:'Équipe directe, jeu long',bloc:'Bloc médian, ligne prudente, 2e ballon',prio:'Conserver longtemps pour user l\'adversaire',cle:['DEF-P5','OFF-P1','OFF-P5']},
+bas:{n:'Bloc bas regroupé',bloc:'Contre-pressing haut',prio:'Fixer, renverser, demi-espaces, centres en retrait',cle:['TOD-P1','OFF-P3','OFF-P8']},
+sup:{n:'Supérieure',bloc:'Bloc médian ou bas, compact',prio:'Transitions et CPA',cle:['DEF-P3','TDO-P1','CPA-O']}};
+const KPI=[
+{k:'xgp',n:'xG pour',p:'OFF-P8',d:1,dec:2},{k:'xgc',n:'xG contre',p:'DEF-P6',d:-1,dec:2},
+{k:'tirs',n:'Tirs',p:'',d:1},{k:'tirsc',n:'Tirs concédés',p:'DEF-P6',d:-1},
+{k:'gro',n:'Grosses occasions (xG ≥ 0,30)',p:'OFF-P8',d:1},{k:'poss',n:'Possession',u:' %',p:'',d:1},
+{k:'ppda',n:'PPDA',p:'DEF-P1',d:-1,dec:1},{k:'haut',n:'Hauteur de récupération',u:' m',p:'DEF-P1',d:1},
+{k:'cp5',n:'Pertes récupérées en 5 s',u:' %',p:'TOD-P1',d:1},{k:'cp8',n:'Pertes récupérées en 8 s',u:' %',p:'TOD-P1',d:1},
+{k:'sec',n:'2es ballons gagnés',u:' %',p:'TOD-P2',d:1},
+{k:'cpap',n:'Buts sur CPA pour',p:'CPA-O',d:1},{k:'cpac',n:'Buts sur CPA contre',p:'CPA-D',d:-1}];
+const OBJ0={ppda:12,haut:40,cp8:50,sec:50};
+
+const S={view:'matchs',matchs:[],cur:null,ev:[],obj:{...OBJ0},sheet:null,newM:false,editM:false,objEdit:false,mode:'',loaded:false};
+let db=null,unE=null,unM=null,unC=null;
+
+/* stockage : base partagée de l'artifact, sinon cet appareil */
+const L={l:{},on(k,f){(this.l[k]=this.l[k]||[]).push(f);f(LS.get(k,null))},emit(k){(this.l[k]||[]).forEach(f=>f(LS.get(k,null)))},
+ put(k,o){const a=LS.get(k,[]);const i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;LS.set(k,a);this.emit(k)},
+ del(k,id){LS.set(k,LS.get(k,[]).filter(x=>x.id!==id));this.emit(k)},off(k){this.l[k]=[]}};
+const fail=e=>{console.warn(e);note('Une écriture ou une lecture a échoué. Réessaie dans un instant.')};
+const docs=s=>s.docs.map(d=>d.data());
+const store={
+ subM(cb){if(db)return db.collection('matchs').onSnapshot(s=>cb(docs(s)),fail);L.on('am_matchs',v=>cb(v||[]));return()=>L.off('am_matchs')},
+ saveM(m){return db?db.doc('matchs/'+m.id).set(m).catch(fail):L.put('am_matchs',m)},
+ delM(id){return db?db.doc('matchs/'+id).delete().catch(fail):L.del('am_matchs',id)},
+ subE(mid,cb){if(db)return db.collection('matchs/'+mid+'/evts').onSnapshot(s=>cb(docs(s)),fail);const k='am_e_'+mid;L.on(k,v=>cb(v||[]));return()=>L.off(k)},
+ saveE(mid,e){return db?db.doc('matchs/'+mid+'/evts/'+e.id).set(e).catch(fail):L.put('am_e_'+mid,e)},
+ delE(mid,id){return db?db.doc('matchs/'+mid+'/evts/'+id).delete().catch(fail):L.del('am_e_'+mid,id)},
+ subC(cb){if(db)return db.doc('config/objectifs').onSnapshot(s=>cb(s.exists?s.data():null),fail);L.on('am_cfg',cb);return()=>L.off('am_cfg')},
+ saveC(c){return db?db.doc('config/objectifs').set(c).catch(fail):(LS.set('am_cfg',c),L.emit('am_cfg'))}};
+let noteT;function note(t){S.mode=t;clearTimeout(noteT);render()}
+
+function connect(){
+ unM&&unM();unC&&unC();
+ unM=store.subM(v=>{S.matchs=v.sort((a,b)=>(b.date||'').localeCompare(a.date||''));S.loaded=true;
+  const id=S.cur?.id||LS.get('am_cur',null);const m=S.matchs.find(x=>x.id===id);
+  if(m){const same=S.cur&&S.cur.id===m.id;S.cur=m;if(!same)openE()}else if(S.cur&&!S.matchs.find(x=>x.id===S.cur.id)){S.cur=null;S.ev=[]}
+  render()});
+ unC=store.subC(c=>{S.obj={...OBJ0,...(c&&c.obj||{})};render()});
+ if(S.cur)openE();
+}
+function openE(){unE&&unE();S.ev=[];if(!S.cur)return;const mid=S.cur.id;unE=store.subE(mid,v=>{if(S.cur?.id!==mid)return;S.ev=v.sort((a,b)=>(a.mt-b.mt)||(a.s-b.s));syncRes();render()})}
+function syncRes(){if(!S.cur)return;const r=momStats(S.ev),n=S.ev.length;const res={r,n};const key=x=>x&&x.r?Object.keys(MOM).map(k=>(x.r[k]||[0,0]).join('/')).join('|')+'#'+x.n:'';if(key(res)!==key(S.cur.res)){S.cur={...S.cur,res};store.saveM(S.cur)}}
+function setCur(m){S.cur=m;LS.set('am_cur',m?m.id:null);openE()}
+
+/* calculs */
+function momStats(ev){const r={};for(const k in MOM)r[k]=[0,0];for(const e of ev){const m=PRI[e.p]?.m;if(!m)continue;r[m][1]++;if(e.v)r[m][0]++}return r}
+function prStats(ev){const b={};for(const e of ev){if(!PRI[e.p])continue;const x=b[e.p]=b[e.p]||{ok:0,n:0};x.n++;if(e.v)x.ok++}return b}
+function ranked(ev){const st=prStats(ev);return Object.entries(st).filter(([,x])=>x.n>=2).map(([c,x])=>({c,...x,r:x.ok/x.n}))}
+const clip=e=>`MT${e.mt} ${fmt(e.s)} · ${CATK[e.cat]?.n||''} · ${e.p} ${e.v?'✓':'✗'}${e.msg?' · '+e.msg:''}${e.j?' (n° '+e.j+')':''}`;
+function seance(ev){
+ const rk=ranked(ev),focus=(S.cur.focus||[]).filter(Boolean);
+ const weak=rk.filter(x=>x.r<.6).sort((a,b)=>a.r-b.r);
+ const target=(weak.find(x=>focus.includes(x.c))||weak[0]||{}).c||focus[0]||null;
+ const used=new Set();const pick=f=>{const e=ev.find(x=>!used.has(x.id)&&f(x));if(e)used.add(e.id);return e};
+ const learn=[];for(let i=0;i<3;i++){const bad=pick(e=>!e.v&&e.p===target)||(i<2?pick(e=>!e.v&&(e.note==='À corriger'||e.note==='Pour séance')):null);if(!bad)break;learn.push([bad,pick(e=>e.v&&e.p===bad.p)])}
+ const pos=pick(e=>e.v&&e.note==='Bon exemple'&&focus.includes(e.p))||pick(e=>e.v&&e.note==='Bon exemple')||pick(e=>e.v&&focus.includes(e.p))||pick(e=>e.v);
+ const ligne=pick(e=>e.j&&e.note&&e.note!=='Bon exemple')||pick(e=>e.j&&!e.v);
+ return {target,pos,learn,ligne}}
+function indiv(ev){const g={};for(const e of ev){if(!e.j||!e.note)continue;for(const n of String(e.j).split(/[\s,;/]+/).filter(Boolean))(g[n]=g[n]||[]).push(e)}return Object.entries(g).sort((a,b)=>(+a[0]||99)-(+b[0]||99))}
+function avg(k){const v=S.matchs.filter(m=>m.id!==S.cur?.id&&m.kpi&&typeof m.kpi[k]==='number').map(m=>m.kpi[k]);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null}
+const num=(v,dec=0)=>v==null||v===''||isNaN(v)?'':Number(v).toFixed(dec).replace('.',',');
+const tone=p=>p==null?'':p>=70?'background:color-mix(in srgb,var(--ok) 22%,transparent)':p>=50?'background:color-mix(in srgb,var(--CPA) 22%,transparent)':'background:color-mix(in srgb,var(--ko) 22%,transparent)';
+const title=m=>m.lieu==='Ext'?`${m.adv} - ESGDR`:`ESGDR - ${m.adv}`;
+const scoreTxt=m=>m.bp==null||m.bp===''?'':(m.lieu==='Ext'?`${m.bc} - ${m.bp}`:`${m.bp} - ${m.bc}`);
+
+/* chrono */
+const ck=()=>LS.get('am_clk_'+(S.cur?.id||'x'),{mt:1,acc:0,run:null});
+const ckSet=c=>LS.set('am_clk_'+(S.cur?.id||'x'),c);
+const ckSec=()=>{const c=ck();return (c.mt===2?2700:0)+Math.floor((c.acc+(c.run?Date.now()-c.run:0))/1000)};
+setInterval(()=>{const t=$('#clk');if(t)t.textContent=fmt(ckSec())},500);
+
+/* vues */
+function vMatchs(){
+ const f=S.newM||S.editM?formM(S.editM?S.cur:null):'';
+ const rows=S.matchs.map(m=>{const r=m.res?.r||{};return `<tr><td>${esc(m.date)}</td><td><b>${esc(title(m))}</b><div class="sm mute">${esc(PROF[m.profil]?.n||'')}</div></td><td class="n">${esc(scoreTxt(m))}</td>${Object.keys(MOM).map(k=>{const p=pc(...(r[k]||[0,0]));return `<td class="n"><span class="pct" style="${tone(p)}">${p==null?'·':p+' %'}</span></td>`}).join('')}<td class="n">${m.res?.n||0}</td><td><div class="row"><button class="btn" data-a="go" data-id="${esc(m.id)}" data-v="codage">Coder</button><button class="btn" data-a="go" data-id="${esc(m.id)}" data-v="bilan">Bilan</button></div></td></tr>`}).join('');
+ const tot={};for(const k in MOM)tot[k]=[0,0];S.matchs.forEach(m=>{for(const k in MOM){const x=m.res?.r?.[k];if(x){tot[k][0]+=x[0];tot[k][1]+=x[1]}}});
+ return `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Matchs de la saison</h2>${S.newM||S.editM?'':'<button class="btn pri" data-a="newm">Nouveau match</button>'}</div>
+ ${f}
+ ${S.matchs.length?`<p class="mute sm">Pourcentage d'actions codées où le principe est respecté, par moment du jeu.</p><div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th>Date</th><th>Match</th><th class="n">Score</th>${Object.values(MOM).map(n=>`<th class="n">${n}</th>`).join('')}<th class="n">Actions</th><th></th></tr></thead><tbody>${rows}
+ <tr><td></td><td><b>Saison</b></td><td></td>${Object.keys(MOM).map(k=>{const p=pc(...tot[k]);return `<td class="n"><b>${p==null?'·':p+' %'}</b></td>`}).join('')}<td></td><td></td></tr></tbody></table></div>`
+ :(S.newM?'':`<div class="card" style="margin-top:16px"><h3>Comment ça marche</h3><ol><li>Crée le match : adversaire, profil, 2 principes à creuser cette semaine.</li><li>Code en direct ou devant la vidéo Veo : un bouton par action, puis principe respecté ou non.</li><li>Ouvre le bilan : respect du projet de jeu, indicateurs, trame de la séance vidéo de 20 min.</li></ol></div>`)}`}
+function formM(m){m=m||{date:today(),lieu:'Dom',profil:'court',focus:[]};const o=PR.map(p=>`<option value="${p.c}">${p.c} · ${esc(p.t)}</option>`).join('');
+ const sel=(v,x)=>o.replace(`value="${v}"`,`value="${v}" selected`);
+ return `<form class="card" id="fm" style="margin:16px 0"><h3>${m.id?'Modifier le match':'Nouveau match'}</h3><div class="form">
+ <label class="f">Date<input type="date" name="date" value="${esc(m.date)}" required></label>
+ <label class="f">Adversaire<input name="adv" value="${esc(m.adv||'')}" required placeholder="Nom du club"></label>
+ <label class="f">Lieu<select name="lieu"><option value="Dom">Domicile</option><option value="Ext" ${m.lieu==='Ext'?'selected':''}>Extérieur</option></select></label>
+ <label class="f">Profil de l'adversaire<select name="profil">${Object.entries(PROF).map(([k,p])=>`<option value="${k}" ${m.profil===k?'selected':''}>${esc(p.n)}</option>`).join('')}</select></label>
+ <label class="f">Buts ESGDR<input type="number" min="0" name="bp" value="${esc(m.bp??'')}"></label>
+ <label class="f">Buts adversaire<input type="number" min="0" name="bc" value="${esc(m.bc??'')}"></label>
+ <label class="f">Principe à creuser 1<select name="f1"><option value="">Aucun</option>${sel(m.focus?.[0]||'')}</select></label>
+ <label class="f">Principe à creuser 2<select name="f2"><option value="">Aucun</option>${sel(m.focus?.[1]||'')}</select></label></div>
+ <div class="row" style="margin-top:14px"><button class="btn pri" type="submit">Enregistrer</button><button class="btn" type="button" data-a="cancelm">Annuler</button>${m.id?`<button class="btn dan" type="button" data-a="delm" style="margin-left:auto">Supprimer le match</button>`:''}</div></form>`}
+
+function vCodage(){
+ if(!S.cur)return noCur();const c=ck();const cnt={};S.ev.forEach(e=>cnt[e.cat]=(cnt[e.cat]||0)+1);
+ const groups=Object.keys(MOM).map(m=>`<section class="mom" style="--c:var(--${m})"><h3>${MOM[m]}</h3>${CATS.filter(x=>x.m===m).map(x=>`<button class="cat" data-a="cat" data-k="${x.k}">${x.n}<b>${cnt[x.k]||0}</b></button>`).join('')}</section>`).join('');
+ const log=[...S.ev].reverse().map(e=>{const p=PRI[e.p];return `<tr data-a="edit" data-id="${esc(e.id)}"><td>MT${e.mt} ${fmt(e.s)}</td><td><span class="dot" style="--c:var(--${p?.m||'DEF'})"></span>${esc(CATK[e.cat]?.n||'')}</td><td>${esc(e.p)} <span class="${e.v?'v1':'v0'}">${e.v?'✓':'✗'}</span></td><td>${esc(e.msg||'')}${e.j?` <span class="mute">n° ${esc(e.j)}</span>`:''}</td><td class="sm mute">${esc(e.note||'')}</td></tr>`}).join('');
+ return `<h2>${esc(title(S.cur))} <span class="mute sm" style="font-family:'Instrument Sans'">${esc(S.cur.date)}</span></h2>
+ <div class="clock"><span class="t" id="clk">${fmt(ckSec())}</span>
+ <button class="btn" data-a="mt" data-mt="1" aria-pressed="${c.mt===1}">MT1</button><button class="btn" data-a="mt" data-mt="2" aria-pressed="${c.mt===2}">MT2</button>
+ <button class="btn" data-a="adj" data-d="-10">−10 s</button><button class="btn" data-a="adj" data-d="10">+10 s</button>
+ <button class="btn" data-a="run" aria-pressed="${!!c.run}" style="min-width:110px">${c.run?'Pause':'Démarrer'}</button></div>
+ <p class="sm mute">Devant la vidéo Veo : cale le chrono sur le temps de jeu, ou corrige l'heure dans chaque action.${(S.cur.focus||[]).filter(Boolean).length?` Principes à creuser : <b>${S.cur.focus.filter(Boolean).map(esc).join(', ')}</b>.`:''}</p>
+ <div class="cats">${groups}</div>
+ <h2>Actions codées <span class="mute sm" style="font-family:'Instrument Sans'">${S.ev.length}</span></h2>
+ ${S.ev.length?`<div class="card scroll" style="padding:6px 10px"><table class="log stack"><thead><tr><th>Temps</th><th>Action</th><th>Principe</th><th>Message</th><th>Usage</th></tr></thead><tbody>${log}</tbody></table></div>`:'<p class="mute">Aucune action pour l\'instant. Touche un bouton de couleur au moment de l\'action.</p>'}`}
+
+function sheet(){
+ const e=S.sheet;if(!e)return '';const cat=CATK[e.cat];const sug=cat.p;const others=PR.filter(p=>!sug.includes(p.c));
+ const pc_=c=>`<button type="button" class="chip" data-a="sp" data-p="${c}" aria-pressed="${e.p===c}">${c} · ${esc(PRI[c].t)}</button>`;
+ const z=[3,2,1].map(t=>['G','A','D'].map(l=>`<button type="button" data-a="sz" data-z="${l}${t}" aria-pressed="${e.z===l+t}">${{G:'Gauche',A:'Axe',D:'Droit'}[l]} ${t}</button>`).join('')).join('');
+ return `<div class="ov" data-a="close"><form class="sheet" id="sf" style="--c:var(--${PRI[e.p]?.m||cat.m})" role="dialog" aria-label="${esc(cat.n)}">
+ <div class="row" style="justify-content:space-between"><h3 style="font-size:22px;margin:0">${esc(cat.n)}</h3><button type="button" class="btn" data-a="close">Fermer</button></div>
+ <div class="row" style="margin:12px 0"><label class="f" style="width:110px">Mi-temps<select name="mt"><option value="1">MT1</option><option value="2" ${e.mt===2?'selected':''}>MT2</option></select></label><label class="f" style="width:120px">Temps<input name="t" value="${fmt(e.s)}" inputmode="numeric" pattern="[0-9]{1,3}:[0-9]{2}"></label></div>
+ <div class="sm mute">Principe observé</div><div class="chips">${sug.map(pc_).join('')}</div>
+ <label class="f">Autre principe<select name="po"><option value="">Choisir</option>${others.map(p=>`<option value="${p.c}" ${e.p===p.c?'selected':''}>${p.c} · ${esc(p.t)}</option>`).join('')}</select></label>
+ <p class="sm mute" style="margin:6px 0 12px">${esc(PRI[e.p]?.d||'')}</p>
+ <div class="sm mute">Issue</div><div class="chips">${ISS.map(i=>`<button type="button" class="chip" data-a="si" data-i="${i}" aria-pressed="${e.iss.includes(i)}">${i}</button>`).join('')}</div>
+ <div class="sm mute">Zone (couloir et tiers, l'ESGDR attaque vers le haut)</div><div class="zone">${z}</div>
+ <div class="form"><label class="f">Joueurs (numéros)<input name="j" value="${esc(e.j)}" placeholder="6, 8"></label><label class="f">Message du clip<input name="msg" value="${esc(e.msg)}" placeholder="Le latéral monte, le milieu couvre"></label></div>
+ <div class="sm mute" style="margin-top:12px">Usage</div><div class="chips">${NOTES.map(n=>`<button type="button" class="chip" data-a="sn" data-n="${n}" aria-pressed="${e.note===n}">${n}</button>`).join('')}</div>
+ <div class="verd"><button type="button" class="y" data-a="save" data-v="1">✓ Respecté</button><button type="button" class="n" data-a="save" data-v="0">✗ Non respecté</button></div>
+ ${e.id?`<button type="button" class="btn dan" data-a="dele" style="margin-top:12px">Supprimer l'action</button>`:''}</form></div>`}
+
+function vBilan(){
+ if(!S.cur)return noCur();const m=S.cur,ev=S.ev,ms=momStats(ev),rk=ranked(ev),pf=PROF[m.profil];
+ const focus=(m.focus||[]).filter(Boolean);
+ const bars=Object.keys(MOM).map(k=>{const [ok,n]=ms[k];const p=pc(ok,n);return `<div class="bar" style="--c:var(--${k})"><b>${MOM[k]}</b><div class="tr"><i style="width:${p||0}%"></i></div><span class="v">${p==null?'non codé':p+' % · '+ok+'/'+n}</span></div>`}).join('');
+ const st=prStats(ev);
+ const fl=focus.map(c=>{const x=st[c];const p=x?pc(x.ok,x.n):null;return `<li><b>${c}</b> ${esc(PRI[c].t)} : ${p==null?'<span class="mute">non codé</span>':`<span class="pct" style="${tone(p)}">${p} %</span> sur ${x.n} actions`}</li>`}).join('');
+ const strong=rk.filter(x=>x.r>=.6).sort((a,b)=>b.r-a.r||b.n-a.n).slice(0,3),weak=rk.filter(x=>x.r<.6).sort((a,b)=>a.r-b.r||b.n-a.n).slice(0,3);
+ const li=a=>a.length?a.map(x=>`<li><b>${x.c}</b> ${esc(PRI[x.c].t)} : ${Math.round(x.r*100)} % (${x.ok}/${x.n})</li>`).join(''):'<li class="mute">Pas assez d\'actions codées (2 minimum par principe).</li>';
+ const table=PR.filter(p=>st[p.c]).map(p=>{const x=st[p.c],v=pc(x.ok,x.n);return `<tr><td><span class="dot" style="--c:var(--${p.m})"></span><b>${p.c}</b></td><td>${esc(p.t)}${focus.includes(p.c)?' <span class="sm" style="color:var(--gold)">à creuser</span>':''}</td><td class="n">${x.n}</td><td class="n">${x.ok}</td><td class="n">${x.n-x.ok}</td><td class="n"><span class="pct" style="${tone(v)}">${v} %</span></td></tr>`}).join('');
+ const k=m.kpi||{};
+ const kp=KPI.map(x=>{const v=k[x.k],o=S.obj[x.k],a=avg(x.k);let mark='';if(typeof v==='number'){const ref=o??a;if(ref!=null){const good=x.d>0?v>=ref:v<=ref;mark=`<span class="${good?'v1':'v0'}">${good?'atteint':'en dessous'}</span>`}}
+  return `<tr><td>${esc(x.n)}</td><td class="sm mute">${x.p||''}</td><td class="n"><input class="kin" id="k_${x.k}" data-kpi="${x.k}" inputmode="decimal" value="${num(v,x.dec)}" aria-label="${esc(x.n)}">${x.u||''}</td><td class="n">${S.objEdit?`<input class="kin" id="o_${x.k}" data-obj="${x.k}" inputmode="decimal" value="${num(o,x.dec)}" aria-label="Objectif ${esc(x.n)}">`:(o!=null?num(o,x.dec)+(x.u||''):'·')}</td><td class="n">${a==null?'·':num(a,x.dec||1)+(x.u||'')}</td><td>${mark}</td></tr>`}).join('');
+ const se=seance(ev);const id=indiv(ev);
+ const sl=(e)=>e?esc(clip(e)):'<span class="mute">à choisir : aucune action codée ne correspond</span>';
+ const tp=se.target?PRI[se.target]:null;
+ return `<div class="card" style="margin-top:8px"><div class="score"><span class="s">${esc(scoreTxt(m)||'· - ·')}</span><div><h2 style="margin:0">${esc(title(m))}</h2><div class="mute sm">${esc(m.date)} · ${m.lieu==='Ext'?'Extérieur':'Domicile'} · ${ev.length} actions codées</div></div><button class="btn" data-a="editm" style="margin-left:auto">Modifier le match</button></div>
+ <div class="note" style="margin-top:12px"><b>Plan prévu contre un adversaire « ${esc(pf.n)} » :</b> ${esc(pf.bloc)} ; priorité offensive : ${esc(pf.prio)}. Principes clés de ce plan : ${pf.cle.map(c=>{const x=st[c];return `<b>${c}</b> ${x?pc(x.ok,x.n)+' %':'non codé'}`}).join(', ')}.</div></div>
+ <h2>Respect du projet de jeu</h2><div class="card bars">${bars}</div>
+ <div class="grid" style="margin-top:16px">
+ <div class="card"><h3>Principes à creuser cette semaine</h3><ul>${fl||'<li class="mute">Aucun choisi. Ajoute-les dans « Modifier le match ».</li>'}</ul></div>
+ <div class="card"><h3 style="color:var(--ok)">Ce qui a marché</h3><ul>${li(strong)}</ul></div>
+ <div class="card"><h3 style="color:var(--ko)">Ce qui a coincé</h3><ul>${li(weak)}</ul></div></div>
+ ${table?`<h2>Détail par principe</h2><div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th>Code</th><th>Principe</th><th class="n">Actions</th><th class="n">Respecté</th><th class="n">Non respecté</th><th class="n">Taux</th></tr></thead><tbody>${table}</tbody></table></div>`:''}
+ <div class="row" style="justify-content:space-between;margin-top:28px"><h2 style="margin:0">Indicateurs</h2><button class="btn" data-a="objedit">${S.objEdit?'Terminer les objectifs':'Modifier les objectifs'}</button></div>
+ <p class="sm mute">Saisis les chiffres du rapport Veo ou du dashboard de saison. Comparaison à l'objectif du staff, sinon à la moyenne des autres matchs. En R1, la tendance d'un match à l'autre compte plus que la valeur.</p>
+ <div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th>Indicateur</th><th>Principe</th><th class="n">Ce match</th><th class="n">Objectif</th><th class="n">Moyenne saison</th><th>Repère</th></tr></thead><tbody>${kp}</tbody></table></div>
+ <div class="row" style="justify-content:space-between;margin-top:28px"><h2 style="margin:0">Séance vidéo de 20 minutes</h2><button class="btn pri" data-a="copy">Copier le retour</button></div>
+ <p class="sm mute">Clips proposés à partir du codage. Retrouve-les dans Veo au temps indiqué. Montage : 8 à 20 s, départ 3 à 5 s avant, arrêt sur image au moment de la décision.</p>
+ <div class="card"><ol class="sea">
+ <li><span class="m">0 à 3 min</span><div><b>Clip positif.</b> Dire avant ce qu'il faut regarder.<br>${sl(se.pos)}</div></li>
+ <li><span class="m">3 à 14 min</span><div><b>Clips d'apprentissage${tp?` sur ${se.target} · ${esc(tp.t)}`:''}.</b> Passer une fois, arrêter l'image, poser une question avant d'expliquer. Chaque erreur suivie d'une réussite sur le même thème.${se.learn.length?se.learn.map(([b,g])=>`<br>✗ ${sl(b)}<br><span class="mute">puis</span> ✓ ${g?esc(clip(g)):'<span class="mute">aucune réussite codée sur ce principe</span>'}`).join(''):'<br><span class="mute">Aucune action non respectée codée.</span>'}</div></li>
+ <li><span class="m">14 à 18 min</span><div><b>Une ligne ou un joueur.</b> Bref et précis.<br>${sl(se.ligne)}</div></li>
+ <li><span class="m">18 à 20 min</span><div><b>Objectif de la semaine.</b> ${tp?`${se.target} · ${esc(tp.t)} : ${esc(tp.d)}. À relier à la prochaine séance.`:'<span class="mute">À fixer avec le staff.</span>'}</div></li></ol></div>
+ <h2>Clips individuels du lendemain</h2>
+ ${id.length?`<div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th>Joueur</th><th>Clips</th></tr></thead><tbody>${id.map(([n,a])=>`<tr><td><b>n° ${esc(n)}</b></td><td>${a.map(e=>`${esc(e.note)} : ${esc(clip(e))}`).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Renseigne les numéros des joueurs et un usage dans les actions pour préparer les clips individuels.</p>'}`}
+
+function reportText(){const m=S.cur,ev=S.ev,ms=momStats(ev),rk=ranked(ev),se=seance(ev);
+ const L=[`${title(m)} ${scoreTxt(m)} · ${m.date}`,'','Respect du projet de jeu :'];
+ for(const k in MOM){const [ok,n]=ms[k];L.push(`- ${MOM[k]} : ${n?pc(ok,n)+' % ('+ok+'/'+n+')':'non codé'}`)}
+ const s=rk.filter(x=>x.r>=.6).sort((a,b)=>b.r-a.r).slice(0,3),w=rk.filter(x=>x.r<.6).sort((a,b)=>a.r-b.r).slice(0,3);
+ L.push('','Ce qui a marché : '+(s.map(x=>`${x.c} ${PRI[x.c].t} (${Math.round(x.r*100)} %)`).join(' ; ')||'·'));
+ L.push('Ce qui a coincé : '+(w.map(x=>`${x.c} ${PRI[x.c].t} (${Math.round(x.r*100)} %)`).join(' ; ')||'·'));
+ L.push('','Séance vidéo 20 min :','0-3 min, clip positif : '+(se.pos?clip(se.pos):'à choisir'));
+ se.learn.forEach(([b,g],i)=>L.push(`3-14 min, clip ${i+1} : ${clip(b)}${g?' / puis : '+clip(g):''}`));
+ L.push('14-18 min, ligne ou joueur : '+(se.ligne?clip(se.ligne):'à choisir'));
+ L.push('18-20 min, objectif semaine : '+(se.target?`${se.target} ${PRI[se.target].t}`:'à fixer'));
+ return L.join('\n')}
+const noCur=()=>`<div class="card" style="margin-top:16px"><p>Choisis ou crée d'abord un match.</p><button class="btn pri" data-a="go" data-v="matchs">Voir les matchs</button></div>`;
+
+function render(){
+ const fid=document.activeElement?.id;
+ document.querySelectorAll('#tabs a').forEach(a=>{const v=a.getAttribute('href').slice(1);a.toggleAttribute('aria-current',v===S.view);a.classList.toggle('off',v!=='matchs'&&!S.cur)});
+ $('#sub').textContent=S.cur?`Match ouvert : ${title(S.cur)}, ${S.cur.date}`:'Coder le match, le comparer au projet de jeu, préparer le retour vidéo.';
+ const banner=(S.mode?`<p class="note">${esc(S.mode)}</p>`:'');
+ $('#main').innerHTML=banner+(!S.loaded?'<p class="mute">Chargement des matchs…</p>':S.view==='codage'?vCodage():S.view==='bilan'?vBilan():vMatchs());
+ $('#sheet').innerHTML=sheet();
+ if(fid){const el=document.getElementById(fid);if(el&&el!==document.activeElement)el.focus()}}
+
+/* actions */
+function route(){const h=location.hash.slice(1);S.view=['codage','bilan'].includes(h)?h:'matchs';render();scrollTo(0,0)}
+addEventListener('hashchange',route);
+const toSec=t=>{const m=/^(\d{1,3}):(\d{1,2})$/.exec(String(t).trim());return m?(+m[1])*60+(+m[2]):null};
+function readSheet(){const f=$('#sf');if(!f)return;const e=S.sheet;e.mt=+f.mt.value;const s=toSec(f.t.value);if(s!=null)e.s=s;e.j=f.j.value.trim();e.msg=f.msg.value.trim()}
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+ if(a==='close'){if(b.classList.contains('ov')&&ev.target!==b)return;S.sheet=null;return render()}
+ if(a==='newm'){S.newM=true;S.editM=false;return render()}
+ if(a==='editm'){S.editM=true;S.newM=false;location.hash='matchs';return render()}
+ if(a==='cancelm'){S.newM=S.editM=false;return render()}
+ if(a==='delm'){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Confirmer la suppression';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Supprimer le match'}},4000);return}
+  const id=S.cur.id;S.ev.forEach(e=>store.delE(id,e.id));store.delM(id);setCur(null);S.editM=false;return render()}
+ if(a==='go'){if(b.dataset.id){const m=S.matchs.find(x=>x.id===b.dataset.id);if(m&&m.id!==S.cur?.id)setCur(m)}location.hash=b.dataset.v;return}
+ if(a==='mt'){const c=ck();const mt=+b.dataset.mt;if(c.mt!==mt){ckSet({mt,acc:0,run:null})}return render()}
+ if(a==='run'){const c=ck();if(c.run){c.acc+=Date.now()-c.run;c.run=null}else c.run=Date.now();ckSet(c);return render()}
+ if(a==='adj'){const c=ck();c.acc=Math.max(0,c.acc+(+b.dataset.d)*1000);ckSet(c);$('#clk').textContent=fmt(ckSec());return}
+ if(a==='cat'){const cat=CATK[b.dataset.k];S.sheet={cat:cat.k,mt:ck().mt,s:ckSec(),p:cat.p[0],iss:[],z:null,j:'',note:'',msg:''};return render()}
+ if(a==='edit'){const e=S.ev.find(x=>x.id===b.dataset.id);if(e){S.sheet={...e,iss:[...(e.iss||[])]};render()}return}
+ if(!S.sheet)return;
+ if(['sp','si','sz','sn'].includes(a))readSheet();
+ if(a==='sp'){S.sheet.p=b.dataset.p;return render()}
+ if(a==='si'){const i=b.dataset.i,s=S.sheet.iss;s.includes(i)?s.splice(s.indexOf(i),1):s.push(i);return render()}
+ if(a==='sz'){S.sheet.z=S.sheet.z===b.dataset.z?null:b.dataset.z;return render()}
+ if(a==='sn'){S.sheet.note=S.sheet.note===b.dataset.n?'':b.dataset.n;return render()}
+ if(a==='save'){readSheet();const e={...S.sheet,v:b.dataset.v==='1'};e.id=e.id||uid();e.at=e.at||new Date().toISOString();store.saveE(S.cur.id,e);S.sheet=null;return render()}
+ if(a==='dele'){store.delE(S.cur.id,S.sheet.id);S.sheet=null;return render()}});
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;
+ if(b.dataset.a==='objedit'){S.objEdit=!S.objEdit;render()}
+ if(b.dataset.a==='copy'){navigator.clipboard.writeText(reportText()).then(()=>{b.textContent='Copié'},()=>{b.textContent='Copie refusée'});setTimeout(()=>{if(b.isConnected)b.textContent='Copier le retour'},2500)}});
+document.addEventListener('change',ev=>{const t=ev.target;
+ if(t.name==='po'&&t.value&&S.sheet){readSheet();S.sheet.p=t.value;return render()}
+ const pv=v=>{v=String(v).replace(',','.').trim();return v===''?null:isNaN(+v)?undefined:+v};
+ if(t.dataset.kpi){const v=pv(t.value);if(v===undefined)return;const kpi={...(S.cur.kpi||{})};v==null?delete kpi[t.dataset.kpi]:kpi[t.dataset.kpi]=v;S.cur={...S.cur,kpi};store.saveM(S.cur);render()}
+ if(t.dataset.obj){const v=pv(t.value);if(v===undefined)return;const obj={...S.obj};v==null?delete obj[t.dataset.obj]:obj[t.dataset.obj]=v;S.obj=obj;store.saveC({obj});render()}});
+document.addEventListener('submit',ev=>{if(ev.target.id!=='fm')return;ev.preventDefault();const f=ev.target;
+ const n=x=>x.value===''?null:+x.value;
+ const base=S.editM&&S.cur?S.cur:{id:uid(),created:new Date().toISOString()};
+ const m={...base,date:f.date.value,adv:f.adv.value.trim(),lieu:f.lieu.value,profil:f.profil.value,bp:n(f.bp),bc:n(f.bc),focus:[f.f1.value,f.f2.value]};
+ store.saveM(m);const wasEdit=S.editM;S.newM=S.editM=false;setCur(m);if(wasEdit){location.hash='bilan';render()}else location.hash='codage'});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&S.sheet){S.sheet=null;render()}});
+
+/* démarrage */
+route();
+let settled=false;
+const useLocal=()=>{if(settled)return;settled=true;db=null;S.mode='Base partagée indisponible : les données sont gardées sur cet appareil seulement.';connect()};
+const t10=setTimeout(useLocal,8000);
+(window.claude?.use?window.claude.use('db'):Promise.resolve(null)).then(d=>{
+ if(d&&!settled){clearTimeout(t10);settled=true;db=d;S.mode='';connect()}
+ else if(d&&settled&&!LS.get('am_matchs',[]).length){db=d;S.mode='';unE&&unE();connect()}
+ else if(!d){clearTimeout(t10);useLocal()}},()=>{clearTimeout(t10);useLocal()});
+}
+</script>
+</body></html>
